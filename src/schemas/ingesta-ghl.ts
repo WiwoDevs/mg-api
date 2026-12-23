@@ -162,14 +162,57 @@ function desenvolver(cuerpo: unknown): unknown {
 
   if (typeof envoltura !== 'string') return cuerpo;
 
-  try {
-    // GHL pega el texto del usuario sin escapar: saltos de linea y tabulaciones
-    // crudos dentro de un string rompen el JSON. Se cambian por espacios.
-    return JSON.parse(envoltura.replace(/[\x00-\x1F\x7F]/g, ' '));
-  } catch {
-    // No era JSON: se devuelve tal cual para que el esquema explique el error.
-    return cuerpo;
+  // GHL pega el texto del usuario sin escapar: saltos de linea y tabulaciones
+  // crudos dentro de un string rompen el JSON. Se cambian por espacios.
+  const limpio = envoltura.replace(/[\x00-\x1F\x7F]/g, ' ');
+
+  for (const candidato of [limpio, escaparComillasInternas(limpio)]) {
+    try {
+      return JSON.parse(candidato);
+    } catch {
+      // Se prueba el siguiente candidato.
+    }
   }
+
+  // No era JSON: se devuelve tal cual para que el esquema explique el error.
+  return cuerpo;
+}
+
+/**
+ * Escapa las comillas dobles que el usuario escribio dentro de un texto.
+ *
+ * GHL no las escapa y rompen el JSON. Una comilla dentro de un string cuenta
+ * como cierre solo si le sigue `}`, `]`, `:` o una coma seguida de otra clave
+ * o valor; cualquier otra se considera parte del texto.
+ *
+ * @param texto JSON que no se pudo parsear
+ * @returns el mismo texto con las comillas internas escapadas
+ */
+function escaparComillasInternas(texto: string): string {
+  const CIERRE = /^\s*(?:[}\]:]|,\s*["{[\d\-tfn])/;
+  let salida = '';
+  let dentro = false;
+
+  for (let i = 0; i < texto.length; i++) {
+    const caracter = texto[i] as string;
+
+    if (dentro && caracter === '\\') {
+      salida += caracter + (texto[i + 1] ?? '');
+      i++;
+    } else if (caracter !== '"') {
+      salida += caracter;
+    } else if (!dentro) {
+      dentro = true;
+      salida += caracter;
+    } else if (CIERRE.test(texto.slice(i + 1))) {
+      dentro = false;
+      salida += caracter;
+    } else {
+      salida += '\\"';
+    }
+  }
+
+  return salida;
 }
 
 /**

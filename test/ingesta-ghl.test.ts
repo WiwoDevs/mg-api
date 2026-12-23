@@ -183,6 +183,17 @@ describe('envoltura de GHL', () => {
     assert.ok(resultado.ok);
   });
 
+  test('tolera comillas dobles sin escapar dentro del texto', () => {
+    const crudo = JSON.stringify(base).replace(
+      'El vehiculo presenta',
+      'Dijeron "no es nada", y "ya fue" (tercera visita): "sigue igual". El vehiculo presenta',
+    );
+    const resultado = procesarPayloadGhl({ body: crudo });
+
+    assert.ok(resultado.ok);
+    if (resultado.ok) assert.ok(resultado.reclamo.motivo.includes('"no es nada"'));
+  });
+
   test('acepta el reclamo envuelto en {"body": {...}} como objeto', () => {
     const resultado = procesar({ body: base });
 
