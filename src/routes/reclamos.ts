@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
-import { verificarClave, verificarFirma } from '../security/autenticacion.ts';
+import { verificarClave, verificarClaveLectura, verificarFirma } from '../security/autenticacion.ts';
 import { estaBloqueada, ipPermitida, limpiarFallos, registrarFallo } from '../security/perimetro.ts';
 import { advertencias, resumenInterpretado } from '../schemas/reclamo.ts';
 import { formaDelCuerpo, procesarPayloadGhl } from '../schemas/ingesta-ghl.ts';
@@ -110,6 +110,7 @@ export function rutaReclamos({ cola, enviar, diagnostico, ejecuciones }: Depende
 
       try {
         ejecuciones.registrar({
+          cuerpoCrudo: peticion.cuerpoCrudo,
           idCorrelacion: String(peticion.id),
           ip: peticion.ip,
           http: estado,
@@ -143,6 +144,31 @@ export function rutaReclamos({ cola, enviar, diagnostico, ejecuciones }: Depende
           limite,
         }),
       });
+    });
+
+    // Cuerpo completo de una ejecucion, con datos personales. Exige ademas la
+    // clave de lectura (X-Mgapi-Lectura), que GHL no tiene. Cada lectura se anota.
+    app.get('/ejecuciones/:id/cuerpo', async (peticion, respuesta) => {
+      const permiso = verificarClaveLectura(peticion.headers);
+
+      if (!permiso.ok) {
+        registrarFallo(peticion.ip);
+        peticion.log.warn(
+          { idCorrelacion: peticion.id, ip: peticion.ip, motivo: permiso.motivo },
+          'lectura_de_cuerpo_rechazada',
+        );
+
+        return respuesta.code(401).send({ error: 'no_autorizado' });
+      }
+
+      const { id } = peticion.params as { id: string };
+      const cuerpo = ejecuciones.leerCuerpo(id);
+
+      peticion.log.info({ idCorrelacion: peticion.id, ejecucion: id, ip: peticion.ip }, 'lectura_de_cuerpo');
+
+      if (cuerpo === undefined) return respuesta.code(404).send({ error: 'cuerpo_no_disponible' });
+
+      return respuesta.send({ idCorrelacion: id, cuerpo });
     });
 
     // Lectura de lo que se rechazo. Exige la misma clave que el ingreso.

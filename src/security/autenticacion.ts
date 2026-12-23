@@ -2,7 +2,8 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { entorno } from '../env.ts';
 
 const CABECERA_CLAVE = 'x-mgapi-key';
-const CABECERA_FIRMA = 'x-mgapi-firma';
+const CABECERA_CLAVE_LECTURA = 'x-mgapi-lectura';
+const CABECERA_FIRMA ='x-mgapi-firma';
 const CABECERA_TIMESTAMP = 'x-mgapi-timestamp';
 
 /** Firmas ya usadas, para que una llamada capturada no pueda repetirse. */
@@ -45,6 +46,32 @@ export function verificarClave(cabeceras: Cabeceras): ResultadoAutenticacion {
   }
   if (!igualesEnTiempoConstante(clave, entorno.MGAPI_KEY)) {
     return { ok: false, motivo: 'clave incorrecta' };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Valida la clave que da acceso a leer cuerpos guardados (datos personales).
+ * Es distinta de la clave compartida con GHL: quien solo puede enviar
+ * reclamos no puede leer los de otros.
+ *
+ * @param cabeceras cabeceras de la peticion
+ * @returns ok, o el motivo del rechazo para el log interno; sin clave
+ *   configurada la lectura queda apagada y siempre se rechaza
+ */
+export function verificarClaveLectura(cabeceras: Cabeceras): ResultadoAutenticacion {
+  const esperada = entorno.MGAPI_KEY_LECTURA;
+
+  if (!esperada) return { ok: false, motivo: 'lectura apagada' };
+
+  const clave = cabeceras[CABECERA_CLAVE_LECTURA];
+
+  if (typeof clave !== 'string' || clave.length === 0) {
+    return { ok: false, motivo: 'clave de lectura ausente' };
+  }
+  if (!igualesEnTiempoConstante(clave, esperada)) {
+    return { ok: false, motivo: 'clave de lectura incorrecta' };
   }
 
   return { ok: true };

@@ -6,10 +6,12 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 const CLAVE = 'clave-de-prueba-suficientemente-larga-0123456789';
+const CLAVE_LECTURA = 'clave-de-lectura-distinta-y-suficientemente-larga-01';
 const carpetaTemporal = mkdtempSync(join(tmpdir(), 'mgapi-ejec-'));
 
 process.env.NODE_ENV = 'test';
 process.env.MGAPI_KEY = CLAVE;
+process.env.MGAPI_KEY_LECTURA = CLAVE_LECTURA;
 process.env.COLA_ARCHIVO = join(carpetaTemporal, 'cola.sqlite');
 process.env.COLA_CLAVE_CIFRADO = Buffer.alloc(32, 12).toString('base64');
 process.env.COLA_INTERVALO_MS = '3600000';
@@ -95,7 +97,7 @@ describe('bitacora de ejecuciones', () => {
     assert.equal((await leer('', {})).statusCode, 401);
   });
 
-  test('no guarda datos del reclamante en disco', async () => {
+  test('el cuerpo no queda en claro en disco', async () => {
     await enviar({ ...payload, rut_unico: 'RUT-UNICO-PRUEBA-77' });
     await enviar('{"x":"RUT-UNICO-PRUEBA-77"');
 
@@ -106,5 +108,40 @@ describe('bitacora de ejecuciones', () => {
 
     assert.ok(enDisco.length > 0);
     assert.ok(!enDisco.includes('RUT-UNICO-PRUEBA-77'));
+  });
+
+  test('la lista de ejecuciones no expone el cuerpo', async () => {
+    await enviar({ ...payload, rut_unico: 'RUT-UNICO-PRUEBA-88' });
+
+    assert.ok(!(await leer()).body.includes('RUT-UNICO-PRUEBA-88'));
+  });
+});
+
+describe('lectura del cuerpo guardado', () => {
+  const lectura = (id: string, cabeceras: Record<string, string>) =>
+    app.inject({ method: 'GET', url: `/v1/ejecuciones/${id}/cuerpo`, headers: cabeceras });
+
+  test('con la clave de lectura devuelve el cuerpo tal como llego', async () => {
+    const cuerpo = JSON.stringify({ ...payload, rut_unico: 'RUT-UNICO-PRUEBA-99' });
+    await enviar(cuerpo);
+
+    const { idCorrelacion } = (await leer()).json().ejecuciones[0];
+    const respuesta = await lectura(idCorrelacion, { 'x-mgapi-key': CLAVE, 'x-mgapi-lectura': CLAVE_LECTURA });
+
+    assert.equal(respuesta.statusCode, 200);
+    assert.equal(respuesta.json().cuerpo, cuerpo);
+  });
+
+  test('la clave de ingreso de GHL no sirve para leer cuerpos', async () => {
+    const { idCorrelacion } = (await leer()).json().ejecuciones[0];
+
+    assert.equal((await lectura(idCorrelacion, { 'x-mgapi-key': CLAVE })).statusCode, 401);
+    assert.equal((await lectura(idCorrelacion, { 'x-mgapi-lectura': CLAVE })).statusCode, 401);
+  });
+
+  test('una ejecucion inexistente responde 404', async () => {
+    const respuesta = await lectura('no-existe', { 'x-mgapi-key': CLAVE, 'x-mgapi-lectura': CLAVE_LECTURA });
+
+    assert.equal(respuesta.statusCode, 404);
   });
 });

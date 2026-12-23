@@ -1,7 +1,7 @@
 # mgAPI
 
 API intermediaria de reclamos. Recibe el ingreso desde una automatización de GoHighLevel, lo valida y lo
-reenvía a la API externa. No guarda datos personales: los recibe, los entrega y los olvida.
+reenvía a la API externa. Guarda cada cuerpo recibido, cifrado, durante 90 días para poder reprocesar (ver docs/05).
 
 ## Arranque rápido
 

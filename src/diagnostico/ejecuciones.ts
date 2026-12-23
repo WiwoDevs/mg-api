@@ -1,14 +1,16 @@
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { cifrar, descifrar } from '../security/cifrado.ts';
 
 /**
  * Bitacora de ejecuciones: una fila por cada llamada a POST /v1/reclamos,
  * salga bien o mal, para no perder las que fallan.
  *
- * No guarda cuerpos ni datos del reclamante: solo cuando llego, que resultado
- * tuvo, cuanto tardo y lo que respondio Zoho. Por eso puede estar siempre
- * encendida, a diferencia del diagnostico de entrada.
+ * Anota cuando llego, que resultado tuvo, cuanto tardo y lo que respondio
+ * Zoho. Ademas guarda el cuerpo completo tal como llego, para poder
+ * reprocesar cualquier ejecucion: ese cuerpo lleva datos personales, por eso
+ * va cifrado igual que la cola y se borra solo al vencer la retencion.
  */
 
 const ESQUEMA = `
@@ -54,6 +56,15 @@ export type OpcionesEjecuciones = {
   archivo: string;
   maximo: number;
   retencionDias: number;
+  /** Clave de 32 bytes con la que se cifra el cuerpo guardado. */
+  clave: Buffer;
+  /** Si es falso solo se anota el resultado, sin el cuerpo. */
+  guardarCuerpo: boolean;
+};
+
+export type EntradaEjecucion = Omit<Ejecucion, 'recibidoEn'> & {
+  /** Cuerpo tal como llego, sin parsear. */
+  cuerpoCrudo?: string;
 };
 
 /** Recorta un texto para que quepa en la bitacora. */
@@ -71,19 +82,37 @@ export class RegistroEjecuciones {
     this.#db = new DatabaseSync(opciones.archivo);
     this.#db.exec('PRAGMA journal_mode = WAL;');
     this.#db.exec(ESQUEMA);
+    this.#agregarColumnaCuerpo();
     chmodSync(opciones.archivo, 0o600);
+  }
+
+  /** Suma la columna del cuerpo a una bitacora creada antes de que existiera. */
+  #agregarColumnaCuerpo(): void {
+    const columnas = this.#db.prepare('PRAGMA table_info(ejecuciones)').all() as unknown as {
+      name: string;
+    }[];
+
+    if (!columnas.some((columna) => columna.name === 'cuerpo')) {
+      this.#db.exec('ALTER TABLE ejecuciones ADD COLUMN cuerpo BLOB');
+    }
   }
 
   /**
    * Anota una ejecucion y purga lo vencido.
    *
-   * @param entrada lo ocurrido; `detalle` no debe llevar datos del reclamante
+   * @param entrada lo ocurrido; `detalle` no debe llevar datos del reclamante,
+   *   que viajan solo en `cuerpoCrudo`, cifrado
    */
-  registrar(entrada: Omit<Ejecucion, 'recibidoEn'>): void {
+  registrar(entrada: EntradaEjecucion): void {
+    const cuerpo =
+      this.#opciones.guardarCuerpo && entrada.cuerpoCrudo
+        ? cifrar(entrada.cuerpoCrudo, this.#opciones.clave)
+        : null;
+
     this.#db
       .prepare(
-        'INSERT INTO ejecuciones (creado, id_correlacion, ip, http, resultado, ms, detalle) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO ejecuciones (creado, id_correlacion, ip, http, resultado, ms, detalle, cuerpo) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         Date.now(),
@@ -93,9 +122,27 @@ export class RegistroEjecuciones {
         entrada.resultado,
         entrada.ms,
         JSON.stringify(entrada.detalle),
+        cuerpo,
       );
 
     this.purgar();
+  }
+
+  /**
+   * Devuelve el cuerpo guardado de una ejecucion.
+   *
+   * @param idCorrelacion identificador de la ejecucion
+   * @returns el cuerpo, o undefined si no existe, venció o no se guardó
+   * @throws si la clave de cifrado no es la que se uso al guardarlo
+   */
+  leerCuerpo(idCorrelacion: string): string | undefined {
+    const fila = this.#db
+      .prepare('SELECT cuerpo FROM ejecuciones WHERE id_correlacion = ? ORDER BY id DESC LIMIT 1')
+      .get(idCorrelacion) as unknown as { cuerpo: Uint8Array | null } | undefined;
+
+    if (!fila?.cuerpo) return undefined;
+
+    return descifrar(Buffer.from(fila.cuerpo), this.#opciones.clave);
   }
 
   /** Borra lo mas antiguo que la retencion y lo que excede el maximo. */

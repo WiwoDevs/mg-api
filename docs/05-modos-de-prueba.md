@@ -211,8 +211,11 @@ reclamo, cómo se limpia, y qué se descarta. Todo lo que no esté en ese mapa n
 
 A diferencia del diagnóstico de entrada, esta siempre está activa: anota **cada** llamada a
 `POST /v1/reclamos` —éxito, rechazo, clave mala, JSON roto o error interno— con fecha, IP, HTTP,
-resultado, duración y lo que respondió Zoho. **No guarda cuerpos ni datos del reclamante**, así que no
-necesita cifrado ni apagarse. Se purga sola (`EJECUCIONES_MAXIMO`, `EJECUCIONES_RETENCION_DIAS`).
+resultado, duración y lo que respondió Zoho. La lista **no lleva datos del reclamante**. Aparte guarda
+el **cuerpo completo tal como llegó**, cifrado con `COLA_CLAVE_CIFRADO` (AES-GCM, como la cola) en un
+archivo `0600`, durante 90 días (`EJECUCIONES_RETENCION_DIAS`; tope `EJECUCIONES_MAXIMO`). Se apaga con
+`EJECUCIONES_GUARDAR_CUERPO=false`. Leerlo exige además la clave `MGAPI_KEY_LECTURA`, que GHL no tiene;
+sin ella la lectura queda apagada. Cada lectura queda en el log.
 
 ```bash
 # Todo lo reciente, con resumen por resultado
@@ -223,6 +226,12 @@ curl -s -H "X-Mgapi-Key: $MGAPI_KEY" "https://<DOMINIO>/v1/ejecuciones?fallas=tr
 
 # Un resultado concreto: reclamo_rechazado, entrada_invalida, no_autorizado, ...
 curl -s -H "X-Mgapi-Key: $MGAPI_KEY" "https://<DOMINIO>/v1/ejecuciones?resultado=reclamo_rechazado" | jq
+```
+
+```bash
+# Cuerpo completo de una ejecución (datos personales): ambas claves
+curl -s -H "X-Mgapi-Key: $MGAPI_KEY" -H "X-Mgapi-Lectura: $MGAPI_KEY_LECTURA" \
+  https://<DOMINIO>/v1/ejecuciones/<idCorrelacion>/cuerpo | jq
 ```
 
 Cada fila trae `idCorrelacion`, el mismo que recibe GHL en la respuesta y que aparece en el log.

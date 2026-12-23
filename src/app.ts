@@ -86,6 +86,8 @@ export async function construirServidor(opciones: OpcionesServidor = {}): Promis
       archivo: entorno.EJECUCIONES_ARCHIVO ?? join(dirname(entorno.COLA_ARCHIVO), 'ejecuciones.sqlite'),
       maximo: entorno.EJECUCIONES_MAXIMO,
       retencionDias: entorno.EJECUCIONES_RETENCION_DIAS,
+      clave: claveCifradoCola,
+      guardarCuerpo: entorno.EJECUCIONES_GUARDAR_CUERPO,
     });
 
   const app = Fastify({
