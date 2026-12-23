@@ -164,7 +164,11 @@ function desenvolver(cuerpo: unknown): unknown {
 
   // GHL pega el texto del usuario sin escapar: saltos de linea y tabulaciones
   // crudos dentro de un string rompen el JSON. Se cambian por espacios.
-  const limpio = envoltura.replace(/[\x00-\x1F\x7F]/g, ' ');
+  // Tambien llegan espacios no separables (U+00A0) entre las claves, que el
+  // JSON estricto no admite fuera de un texto, y caracteres invisibles.
+  const limpio = envoltura
+    .replace(INVISIBLES, '')
+    .replace(/[\x00-\x1F\x7F\p{Zs}\p{Zl}\p{Zp}]/gu, ' ');
 
   for (const candidato of [limpio, escaparComillasInternas(limpio)]) {
     try {

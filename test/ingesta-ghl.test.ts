@@ -183,6 +183,13 @@ describe('envoltura de GHL', () => {
     assert.ok(resultado.ok);
   });
 
+  test('tolera espacios no separables entre las claves del JSON', () => {
+    const crudo = JSON.stringify(base, null, 2).replace(/\n\s*\}/g, '   }');
+    const resultado = procesar({ body: crudo });
+
+    assert.ok(resultado.ok);
+  });
+
   test('tolera comillas dobles sin escapar dentro del texto', () => {
     const crudo = JSON.stringify(base).replace(
       'El vehiculo presenta',
