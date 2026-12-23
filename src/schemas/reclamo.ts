@@ -76,7 +76,9 @@ export const esquemaReclamo = z
     telefono: z
       .string()
       .trim()
-      .refine((valor) => TELEFONO.test(valor), 'telefono invalido'),
+      // Vacio se acepta: hay contactos sin telefono en GHL y perder el reclamo
+      // es peor. Si trae algo, debe tener formato de telefono.
+      .refine((valor) => valor === '' || TELEFONO.test(valor), 'telefono invalido'),
     vehiculo: z
       .object({
         // Se normaliza sin exigir formato chileno: hay patentes antiguas, de

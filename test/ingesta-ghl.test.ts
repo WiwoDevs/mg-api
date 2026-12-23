@@ -253,6 +253,17 @@ describe('rechazos', () => {
     assert.ok(resultado.avisos.some((a) => a.includes('sucursal cargada')));
   });
 
+  test('un contacto sin telefono se acepta con telefono vacio y un aviso', () => {
+    const resultado = procesarPayloadGhl(
+      conCambios({ contacto: { ...base.contacto, phone: '' } }),
+    );
+
+    assert.equal(resultado.ok, true);
+    if (!resultado.ok) return;
+    assert.equal(resultado.reclamo.telefono, '');
+    assert.ok(resultado.avisos.some((a) => a.includes('telefono')));
+  });
+
   test('un motivo de mas de 2000 caracteres se recorta en vez de rechazarse', () => {
     const resultado = procesarPayloadGhl(
       conCambios({ reclamo: { ...base.reclamo, descripcin_del_problema: 'x'.repeat(2500) } }),

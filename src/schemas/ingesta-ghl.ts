@@ -292,12 +292,16 @@ export function transformarDesdeGhl(payload: PayloadGhl): {
   if (vin !== undefined) vehiculo.vin = vin;
   if (kilometraje !== undefined) vehiculo.kilometraje = kilometraje;
 
+  const telefono = valorUtil(payload.contacto.phone);
+
+  if (telefono === undefined) avisos.push('el contacto no trae telefono');
+
   const reclamo: Record<string, unknown> = {
     nombre: valorUtil(payload.contacto.first_name),
     apellido: valorUtil(payload.contacto.last_name),
     rut: valorUtil(payload.contacto.rut),
     email: valorUtil(payload.contacto.email),
-    telefono: valorUtil(payload.contacto.phone),
+    telefono: telefono ?? '',
     vehiculo,
     concesionario: { nombre: concesionario, sucursal },
     motivo: valorUtil(payload.reclamo['descripcin_del_problema']),
