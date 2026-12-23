@@ -178,8 +178,13 @@ function desenvolver(cuerpo: unknown): unknown {
  *
  * @param payload cuerpo de GHL que ya paso por esquemaPayloadGhl
  */
-export function transformarDesdeGhl(payload: PayloadGhl): { valor: unknown; errores: ErrorCampo[] } {
+export function transformarDesdeGhl(payload: PayloadGhl): {
+  valor: unknown;
+  errores: ErrorCampo[];
+  avisos: string[];
+} {
   const errores: ErrorCampo[] = [];
+  const avisos: string[] = [];
 
   const serie = valorUtil(payload.vehiculo.modelo_del_auto);
   let variante: string | undefined;
@@ -201,11 +206,11 @@ export function transformarDesdeGhl(payload: PayloadGhl): { valor: unknown; erro
 
       variante = elegirDelGrupo(payload.variante_por_modelo, campo);
 
+      // Sin variante cargada en GHL el reclamo no se pierde: viaja con la serie
+      // como variante y queda el aviso para completar el catalogo.
       if (!variante) {
-        errores.push({
-          campo: `variante_por_modelo.${campo}`,
-          mensaje: `no hay variante cargada para el modelo ${serie}`,
-        });
+        variante = serie;
+        avisos.push(`no hay variante cargada en GHL para ${serie}: se uso la serie`);
       }
     }
   }
@@ -223,11 +228,10 @@ export function transformarDesdeGhl(payload: PayloadGhl): { valor: unknown; erro
 
     sucursal = elegirDelGrupo(payload.sucursal_por_concesionario, campo);
 
+    // Sin sucursal cargada en GHL viaja el nombre del concesionario como sucursal.
     if (!sucursal) {
-      errores.push({
-        campo: `sucursal_por_concesionario.${campo}`,
-        mensaje: `no hay sucursal cargada para ${concesionario}`,
-      });
+      sucursal = concesionario;
+      avisos.push(`no hay sucursal cargada en GHL para ${concesionario}: se uso el concesionario`);
     }
   }
 
@@ -261,7 +265,7 @@ export function transformarDesdeGhl(payload: PayloadGhl): { valor: unknown; erro
   if (adjunto !== undefined) reclamo.adjuntoUrl = adjunto;
   if (contactId !== undefined) reclamo.ghlContactId = contactId;
 
-  return { valor: reclamo, errores };
+  return { valor: reclamo, errores, avisos };
 }
 
 /**
@@ -287,7 +291,7 @@ export function procesarPayloadGhl(cuerpo: unknown, canonizar = false): Resultad
     };
   }
 
-  const { valor, errores } = transformarDesdeGhl(payload.data);
+  const { valor, errores, avisos: avisosGhl } = transformarDesdeGhl(payload.data);
 
   if (errores.length > 0) return { ok: false, errores };
 
@@ -305,7 +309,7 @@ export function procesarPayloadGhl(cuerpo: unknown, canonizar = false): Resultad
 
   const { reclamo, canonico, avisos } = resolverCatalogo(formato.data, canonizar);
 
-  return { ok: true, reclamo, canonico, avisos };
+  return { ok: true, reclamo, canonico, avisos: [...avisosGhl, ...avisos] };
 }
 
 /**

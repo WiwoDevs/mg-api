@@ -99,9 +99,9 @@ describe('valores que no cuentan', () => {
     );
 
     // mg_zs_ev trae "{{contact.mg_zs_ev}}": no es una variante, es una variable
-    // que GHL no reemplazo. Nunca debe llegar a Zoho.
-    assert.equal(resultado.ok, false);
-    assert.deepEqual(resultado.campos, ['variante_por_modelo.mg_zs_ev']);
+    // que GHL no reemplazo. Nunca debe llegar a Zoho: se usa la serie.
+    assert.equal(resultado.ok, true);
+    assert.ok(!JSON.stringify(resultado).includes('{{'));
   });
 
   test('los caracteres invisibles se limpian', () => {
@@ -220,24 +220,36 @@ describe('rechazos', () => {
     assert.deepEqual(resultado.campos, ['vehiculo.modelo_del_auto']);
   });
 
-  test('un modelo sin variante cargada nombra el campo que falta', () => {
-    const resultado = procesar(
-      conCambios({
-        vehiculo: { ...base.vehiculo, modelo_del_auto: 'MG5' },
-      }),
+  test('un modelo sin variante cargada se acepta con la serie y un aviso', () => {
+    const resultado = procesarPayloadGhl(
+      conCambios({ vehiculo: { ...base.vehiculo, modelo_del_auto: 'MG5' } }),
     );
 
-    assert.equal(resultado.ok, false);
-    assert.deepEqual(resultado.campos, ['variante_por_modelo.mg5']);
+    assert.equal(resultado.ok, true);
+    if (!resultado.ok) return;
+    assert.equal(resultado.reclamo.vehiculo.variante, resultado.reclamo.vehiculo.serie);
+    assert.ok(resultado.avisos.some((a) => a.includes('variante cargada')));
   });
 
-  test('un concesionario sin sucursal cargada se rechaza', () => {
-    const resultado = procesar(
+  test('un concesionario sin sucursal cargada se acepta con su nombre y un aviso', () => {
+    const resultado = procesarPayloadGhl(
       conCambios({ concesionario: { nombre_convesionario: 'Servimaq' } }),
     );
 
-    assert.equal(resultado.ok, false);
-    assert.deepEqual(resultado.campos, ['sucursal_por_concesionario.servimaq']);
+    assert.equal(resultado.ok, true);
+    if (!resultado.ok) return;
+    assert.equal(resultado.reclamo.concesionario.sucursal, 'Servimaq');
+    assert.ok(resultado.avisos.some((a) => a.includes('sucursal cargada')));
+  });
+
+  test('un motivo de mas de 2000 caracteres se recorta en vez de rechazarse', () => {
+    const resultado = procesarPayloadGhl(
+      conCambios({ reclamo: { ...base.reclamo, descripcin_del_problema: 'x'.repeat(2500) } }),
+    );
+
+    assert.equal(resultado.ok, true);
+    if (!resultado.ok) return;
+    assert.equal(resultado.reclamo.motivo.length, 2000);
   });
 
   test('un campo no declarado en un objeto fijo se rechaza', () => {

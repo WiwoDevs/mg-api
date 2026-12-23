@@ -43,6 +43,9 @@ export function rutValido(rut: string): boolean {
 
 const anioActual = new Date().getFullYear();
 
+/** Largo maximo del motivo que acepta Zoho; lo que sobra se recorta. */
+const LARGO_MAXIMO_MOTIVO = 2000;
+
 /** Numero escrito por una persona: puede traer puntos o comas de miles. */
 const enteroTolerante = z
   .union([z.number(), z.string()])
@@ -97,7 +100,13 @@ export const esquemaReclamo = z
         sucursal: z.string().trim().min(2).max(80),
       })
       .strict(),
-    motivo: z.string().trim().min(1, 'falta la descripcion del problema').max(2000),
+    // Un texto largo se recorta en vez de rechazarse: perder el reclamo es peor
+    // que perder el final de la descripcion.
+    motivo: z
+      .string()
+      .trim()
+      .min(1, 'falta la descripcion del problema')
+      .transform((valor) => valor.slice(0, LARGO_MAXIMO_MOTIVO)),
     adjuntoUrl: z
       .string()
       .trim()
