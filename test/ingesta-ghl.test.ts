@@ -271,6 +271,27 @@ describe('rechazos', () => {
     assert.ok(resultado.avisos.some((a) => a.includes('telefono')));
   });
 
+  test('un apellido vacio, ausente o de un caracter viaja como "Sin apellido" con aviso', () => {
+    for (const apellido of ['', 'P', undefined]) {
+      const contacto = { ...base.contacto, last_name: apellido };
+      const resultado = procesarPayloadGhl(conCambios({ contacto }));
+
+      assert.equal(resultado.ok, true);
+      if (!resultado.ok) return;
+      assert.equal(mapearAZoho(resultado.reclamo).cf_last_name, 'Sin apellido');
+      assert.ok(resultado.avisos.some((a) => a.includes('apellido')));
+    }
+  });
+
+  test('un apellido valido no se toca ni deja aviso', () => {
+    const resultado = procesarPayloadGhl(conCambios({}));
+
+    assert.equal(resultado.ok, true);
+    if (!resultado.ok) return;
+    assert.equal(resultado.reclamo.apellido, 'Perez Soto');
+    assert.ok(!resultado.avisos.some((a) => a.includes('apellido')));
+  });
+
   test('un motivo de mas de 2000 caracteres se recorta en vez de rechazarse', () => {
     const resultado = procesarPayloadGhl(
       conCambios({ reclamo: { ...base.reclamo, descripcin_del_problema: 'x'.repeat(2500) } }),

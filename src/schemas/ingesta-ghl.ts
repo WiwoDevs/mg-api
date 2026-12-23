@@ -32,6 +32,9 @@ const CAMPOS_ALTERNATIVOS: Record<string, string[]> = {
   pompeyo_carrasco: ['movicenter'],
 };
 
+/** Lo que viaja a Zoho cuando el contacto no trae apellido: Zoho lo exige. */
+const APELLIDO_VACIO = 'Sin apellido';
+
 const textoOpcional = z.string().optional();
 
 /** Grupo de campos abierto: si MG suma un modelo, GHL puede mandarlo sin romper nada. */
@@ -300,9 +303,15 @@ export function transformarDesdeGhl(payload: PayloadGhl): {
 
   if (telefono === undefined) avisos.push('el contacto no trae telefono');
 
+  const apellidoRecibido = valorUtil(payload.contacto.last_name);
+  const apellido =
+    apellidoRecibido !== undefined && apellidoRecibido.length >= 2 ? apellidoRecibido : APELLIDO_VACIO;
+
+  if (apellido === APELLIDO_VACIO) avisos.push('el contacto no trae apellido: se envia "Sin apellido"');
+
   const reclamo: Record<string, unknown> = {
     nombre: valorUtil(payload.contacto.first_name),
-    apellido: valorUtil(payload.contacto.last_name),
+    apellido,
     rut: valorUtil(payload.contacto.rut),
     email: valorUtil(payload.contacto.email),
     telefono: telefono ?? '',
